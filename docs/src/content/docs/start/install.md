@@ -42,7 +42,7 @@ python -c "import gspice; print(gspice.__version__)"
 ```
 
 ```text output
-2.0.0
+2.1.0
 ```
 
 If Python prints `ModuleNotFoundError: No module named 'gspice'`, pip installed GSPICE

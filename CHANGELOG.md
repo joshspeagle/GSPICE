@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.1.0 - 2026-12-14
+
 ### Changed
 
 - `README.md`, the home page and the Install page give `pip install pygspice` as the install command.
