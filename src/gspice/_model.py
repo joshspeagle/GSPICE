@@ -629,11 +629,22 @@ def fit(
     :math:`V_2 = \sum_s w_s^2`. With unit weights, :math:`m` is the column mean and the
     divisor is :math:`N_s - 1`. With a constant center :math:`c`, :math:`m = 0`,
     :math:`x_s = a_s (\tilde f_s - c)` and
-    :math:`S = \sum_s w_s x_s x_s^\mathsf{T} / V_1`. With ``rank=K``, the covariance is
-    the `LowRank` :math:`C = V \mathrm{diag}(\lambda) V^\mathsf{T} + \mathrm{diag}(d)`.
-    Here :math:`(V, \lambda)` are the :math:`K` leading eigenpairs of :math:`S`, and
-    :math:`d = \mathrm{diag}(S) - \sum_\ell \lambda_\ell V_\ell^2`, so that :math:`C`
-    and :math:`S` have the same diagonal.
+    :math:`S = \sum_s w_s x_s x_s^\mathsf{T} / V_1`. With ``rank=K``, `fit` computes
+    correlation-whitened probabilistic PCA on :math:`R = D_S^{-1/2} S D_S^{-1/2}`:
+
+    .. math::
+
+        \bar\lambda = \frac{\mathrm{npix} - \sum_{\ell=1}^K \lambda_{R,\ell}}
+        {\mathrm{npix} - K}, \qquad
+        d_R = 1 - \sum_{\ell=1}^K (\lambda_{R,\ell} - \bar\lambda) V_{R,\ell}^2, \qquad
+        B = D_S^{1/2} V_R (\Lambda_R - \bar\lambda I)^{1/2},
+
+    where :math:`(V_R, \lambda_R)` are the :math:`K` leading eigenpairs of :math:`R`
+    and :math:`\Lambda_R = \mathrm{diag}(\lambda_R)`. Orthonormalizing :math:`B` by thin
+    SVD gives the `LowRank` covariance
+    :math:`C = V \mathrm{diag}(\mathrm{values}) V^\mathsf{T} + \mathrm{diag}(d)`,
+    with orthonormal columns :math:`V`, :math:`d = \mathrm{diag}(S)\,d_R`, and exact
+    diagonal :math:`\mathrm{diag}(C) = \mathrm{diag}(S)`.
 
     Pass :math:`n` of the :math:`N` = ``len(nsigma)`` passes fits on its mask
     :math:`B_n` with unit weights and the rank, and flags :math:`F_n`: each pixel,
@@ -770,7 +781,9 @@ def fit(
           :math:`N_s \ge K + 1` for a constant center, for :math:`S` of rank
           :math:`K + 1` or more.
 
-        With ``rank=K``, also if :math:`\lambda_K \le 0` or a :math:`d_i \le 0`.
+        With ``rank=K``, also if :math:`\bar\lambda \le 0`,
+        :math:`\lambda_{R,K} \le \bar\lambda`, any :math:`S_{ii} \le 0`, or any
+        :math:`d_i \le 0`.
         If ``noise`` is True with a center or ``snr_bins``. With ``noise=True``, the
         passes need the spectra above. The final fit raises instead if fewer than two
         spectra are good at a pixel, or if a denominator of :math:`\Sigma` is 0 or
@@ -806,8 +819,11 @@ def fit(
     - The final fit: about :math:`N_s \, \mathrm{npix}^2 + \mathrm{npix}^3` flops per
       bin.
     - With nbin above 1, the S/N sorts the npix values of each spectrum once.
-    - With ``rank=K``, each fit adds the :math:`K` leading eigenpairs of :math:`S`.
-      Where :math:`K \le \mathrm{npix}/80`, Lanczos costs about
+    - With ``rank=K``, each fit adds the :math:`K` leading eigenpairs of the
+      correlation matrix :math:`R` (or of :math:`\Sigma` for ``noise=True``), plus a
+      thin SVD of an :math:`\mathrm{npix} \times K` matrix for ``noise=False``
+      (about :math:`2 \, \mathrm{npix} K^2` flops). Where :math:`K \le \mathrm{npix}/80`,
+      Lanczos costs about
       :math:`2 \, \mathrm{npix}^2` flops per product with :math:`S`. Otherwise they cost
       about :math:`(4/3) \, \mathrm{npix}^3` flops, more than the
       :math:`\mathrm{npix}^3` of a dense :math:`P`. :math:`P` then costs about
@@ -1123,8 +1139,8 @@ def _check(
 ) -> None:
     # The requirements of design section 4.1 for the fit whose mask is M, before its
     # covariance. S has rank N_s - 1 or less (N_s for a constant center). With rank K,
-    # lambda_K > 0 and d > 0 need S of rank K + 1 or more, because S = V Lambda V^T and
-    # d = 0 where its rank is K; _low_rank checks them.
+    # tail > 0 and d > 0 need S of rank K + 1 or more, because tail = 0 when R has
+    # rank K or less; _low_rank checks them.
     n_train, npix = M.shape
     size = npix if rank is None else rank + 1
     needed = size + 1 if center is None else size
@@ -1330,17 +1346,49 @@ def _noise_covariance(
 
 
 def _low_rank(S: NDArray[np.float64], rank: int, subject: str) -> LowRank:
-    # The estimator of design section 4.1 and its requirements lambda_K > 0 and d > 0.
-    values, V = _leading(S, rank, subject)
-    _require_lambda_k(values, rank, subject)
-    d = np.diagonal(S) - low_rank_variances(V, values)
-    nonpositive = np.flatnonzero(d <= 0)
+    # Correlation-whitened PPCA (Tipping & Bishop 1999) with exact diagonal matching
+    # (design section 4.1): scale S to its correlation matrix R, shrink the K leading
+    # eigenvalues by the mean of the npix - K tail eigenvalues, match the diagonal of
+    # R, rescale to S's units, and orthonormalize the low-rank factor by thin SVD so
+    # LowRank holds orthonormal columns and exact diag(C) = diag(S).
+    diag_S = np.diagonal(S)
+    nonpositive = np.flatnonzero(~(diag_S > 0))
     if nonpositive.size:
         raise ValueError(
-            f"{subject} needs d_i > 0 at every pixel for rank {rank}, got d_i <= 0 at "
-            f"pixels {listing(nonpositive, 'pixels')}"
+            f"{subject} needs S_ii > 0 at every pixel for rank {rank}, got S_ii <= 0 "
+            f"at pixels {listing(nonpositive, 'pixels')}"
         )
-    return LowRank(V, values, d)
+    sd = np.sqrt(diag_S)
+    R = S / np.outer(sd, sd)
+    R = 0.5 * (R + R.T)
+    np.fill_diagonal(R, 1.0)
+    r_vals, r_vecs = _leading(R, rank, subject)
+    npix = len(S)
+    tail = (npix - float(np.sum(r_vals))) / (npix - rank)
+    if not tail > 0:
+        raise ValueError(
+            f"{subject} needs tail variance > 0 for rank {rank}, got tail = {tail:.3g}"
+        )
+    shrunk = r_vals - tail
+    if not shrunk[-1] > 0:
+        raise ValueError(
+            f"{subject} needs lambda_K > tail for rank {rank}, got lambda_{rank} = "
+            f"{r_vals[-1]:.3g} <= tail = {tail:.3g}"
+        )
+    d_R = 1.0 - low_rank_variances(r_vecs, shrunk)
+    nonpositive_d = np.flatnonzero(~(d_R > 0))
+    if nonpositive_d.size:
+        raise ValueError(
+            f"{subject} needs d_i > 0 at every pixel for rank {rank}, got d_i <= 0 at "
+            f"pixels {listing(nonpositive_d, 'pixels')}"
+        )
+    # Rescale B = D_S^{1/2} V_R (Lambda_R - tail I)^{1/2} and thin-SVD to keep
+    # orthonormal LowRank.vectors in decreasing order of LowRank.values.
+    B = (sd[:, np.newaxis] * r_vecs) * np.sqrt(shrunk)
+    U, singular, _ = np.linalg.svd(B, full_matrices=False)
+    values = np.square(singular)
+    d = diag_S * d_R
+    return LowRank(U, values, d)
 
 
 def _leading(

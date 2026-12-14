@@ -9,8 +9,8 @@ from scipy.linalg import eigh
 from scipy.sparse.linalg import ArpackNoConvergence, eigsh
 
 from _golden import checked, same
-from gspice import _model, _spectra, fit, pixelwise, scale, snr
-from gspice._linalg import precision
+from gspice import _model, _spectra, fit, infill, pixelwise, scale, snr
+from gspice._linalg import low_rank_variances, precision
 from oracle import random_spd
 
 EPS = np.finfo(float).eps
@@ -311,7 +311,7 @@ def test_inputs_are_unchanged_and_outputs_are_not_shared():
     checked(outputs, flux, ivar, mask, np.linspace(1, 2, NSPEC))
 
 
-def test_a_low_rank_fit_holds_the_leading_eigenpairs_of_s_and_its_variances():
+def test_a_low_rank_fit_matches_correlation_whitened_ppca_and_its_variances():
     flux, ivar, mask = spectra()
     dense, training = fit(flux, ivar, mask, nguard=NGUARD, nsigma=())
     model, low_mask = fit(flux, ivar, mask, nguard=NGUARD, nsigma=(), rank=4)
@@ -321,17 +321,24 @@ def test_a_low_rank_fit_holds_the_leading_eigenpairs_of_s_and_its_variances():
     )
     V, values = low.vectors, low.values
     assert V.shape == (NPIX, 4)
-    # eigh is backward stable: each eigenpair and the orthogonality err by a small
-    # multiple of npix eps |S|_2.
-    top = np.linalg.eigvalsh(S)[::-1]
-    tol = 10 * NPIX * EPS * top[0]
-    assert np.all(np.abs(values - top[:4]) <= tol)
-    assert np.all(np.linalg.norm(S @ V - V * values, axis=0) <= tol)
+    assert values[-1] > 0
+    assert np.all(np.diff(values) <= 0)
     assert np.all(np.abs(V.T @ V - np.eye(4)) <= 10 * NPIX * EPS)
-    # d = diag(S) - t and c = d + t, with t = sum_k lambda_k V_ik^2 <= S_ii to
-    # rounding, round twice each.
+    # Correlation-whitened PPCA reference from full eigendecomposition of R.
+    diag_S = np.diagonal(S)
+    sd = np.sqrt(diag_S)
+    R = S / np.outer(sd, sd)
+    r_vals, r_vecs = eigenpairs(R, 4)
+    tail = (NPIX - float(np.sum(r_vals))) / (NPIX - 4)
+    shrunk = r_vals - tail
+    B = (sd[:, np.newaxis] * r_vecs) * np.sqrt(shrunk)
+    C_ref = B @ B.T + np.diag(diag_S * (1.0 - low_rank_variances(r_vecs, shrunk)))
     c = low.diag + np.square(V) @ values
-    assert np.all(np.abs(c - np.diagonal(S)) <= 4 * EPS * np.diagonal(S))
+    # Rescaling through R, tail subtraction, and thin SVD add a few ULPs to diag(S).
+    assert np.all(np.abs(c - diag_S) <= 16 * EPS * diag_S)
+    C_low = (V * values) @ V.T + np.diag(low.diag)
+    top_S = np.linalg.eigvalsh(S)[-1]
+    assert np.all(np.abs(C_low - C_ref) <= 10 * NPIX * EPS * top_S)
 
 
 @pytest.mark.parametrize("noise", [False, True])
@@ -378,21 +385,33 @@ def test_a_low_rank_fit_needs_k_plus_1_spectra_and_one_more_for_a_mean(
 @pytest.mark.parametrize(
     ("S", "rank", "message"),
     [
-        # Indefinite, as rounding can make a sample covariance of rank below K.
+        # Non-positive diagonal entry cannot scale to a correlation matrix.
         (
             np.diag([3.0, 2.0, -1.0]),
-            3,
-            r"needs lambda_K > 0 for rank 3, got lambda_3 = -1$",
+            1,
+            r"needs S_ii > 0 at every pixel for rank 1, got S_ii <= 0 at pixels 2$",
         ),
-        # The first eigenpair is exactly (3, e_0), so d_0 = 3 - 3 = 0.
+        # Indefinite correlation matrix whose top K eigenpairs exceed the trace.
+        (
+            np.array([[1.0, 1.2, 0.0], [1.2, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            2,
+            r"needs tail variance > 0 for rank 2, got tail = -0\.2$",
+        ),
+        # Identity correlation matrix: lambda_1 = 1 <= tail = 1.
         (
             np.diag([3.0, 2.0, 1.0]),
             1,
-            r"needs d_i > 0 at every pixel for rank 1, got d_i <= 0 at pixels 0$",
+            r"needs lambda_K > tail for rank 1, got lambda_1 = 1 <= tail = 1$",
+        ),
+        # Indefinite off-diagonal pushes the diagonal residual non-positive.
+        (
+            np.array([[1.0, 1.5, 0.0], [1.5, 1.0, 0.0], [0.0, 0.0, 1.0]]),
+            1,
+            r"needs d_i > 0 at every pixel for rank 1, got d_i <= 0 at pixels 0, 1$",
         ),
     ],
 )
-def test_a_low_rank_covariance_needs_lambda_k_and_every_d_i_positive(S, rank, message):
+def test_a_low_rank_covariance_needs_valid_correlation_ppca_terms(S, rank, message):
     with pytest.raises(ValueError, match=f"^fit: the final covariance {message}"):
         _model._low_rank(S, rank, "fit: the final covariance")
 
@@ -439,15 +458,12 @@ GEOMETRIC = np.logspace(2, -6, LANCZOS_NPIX)
     ],
     ids=["gap", "cluster-inside", "cluster-across"],
 )
-def test_the_lanczos_eigenpairs_of_a_low_rank_covariance_agree_with_eigh(
-    values, lanczos, caplog
-):
+def test_the_lanczos_eigenpairs_agree_with_eigh(values, lanczos, caplog):
     caplog.set_level(logging.INFO, logger="gspice")
     S = with_values(values)
-    low = _model._low_rank(S, LANCZOS_RANK, "fit")
+    top, V = _model._leading(S, LANCZOS_RANK, "fit")
     assert (caplog.messages == []) == lanczos
-    assert same(astuple(low), astuple(_model._low_rank(S, LANCZOS_RANK, "fit")))
-    V, top = low.vectors, low.values
+    assert same((top, V), _model._leading(S, LANCZOS_RANK, "fit"))
     reference, W = eigenpairs(S, LANCZOS_RANK)
     # Both routes are backward stable: each eigenpair and the orthogonality err by a
     # small multiple of npix eps |S|_2, as in the test of a low-rank fit above.
@@ -463,9 +479,7 @@ def test_the_lanczos_eigenpairs_of_a_low_rank_covariance_agree_with_eigh(
         assert np.max(np.abs(difference)) <= 2 * values[0] * tol / gap
 
 
-def test_a_low_rank_covariance_falls_back_to_eigh_where_lanczos_fails(
-    monkeypatch, caplog
-):
+def test_leading_falls_back_to_eigh_where_lanczos_fails(monkeypatch, caplog):
     caplog.set_level(logging.INFO, logger="gspice")
     S = with_values(GEOMETRIC)
 
@@ -473,10 +487,10 @@ def test_a_low_rank_covariance_falls_back_to_eigh_where_lanczos_fails(
         raise ArpackNoConvergence("no convergence", np.empty(0), np.empty((0, 0)))
 
     monkeypatch.setattr(sparse.linalg, "eigsh", unconverged)
-    low = _model._low_rank(S, LANCZOS_RANK, "fit: the final covariance")
+    top, V = _model._leading(S, LANCZOS_RANK, "fit: the final covariance")
     # The eigh route of main, bit for bit.
-    values, V = eigh(S, subset_by_index=(LANCZOS_NPIX - LANCZOS_RANK, LANCZOS_NPIX - 1))
-    assert same((low.vectors, low.values), (V[:, ::-1], values[::-1]))
+    values, W = eigh(S, subset_by_index=(LANCZOS_NPIX - LANCZOS_RANK, LANCZOS_NPIX - 1))
+    assert same((V, top), (W[:, ::-1], values[::-1]))
     message = (
         "fit: the final covariance: eigsh did not find the 4 leading eigenpairs; eigh "
         "computes them"
@@ -484,9 +498,39 @@ def test_a_low_rank_covariance_falls_back_to_eigh_where_lanczos_fails(
     assert caplog.messages == [message]
 
 
-def test_a_low_rank_covariance_falls_back_to_eigh_at_a_multiple_eigenvalue(
+def test_a_low_rank_covariance_falls_back_to_eigh_of_r_where_lanczos_fails(
     monkeypatch, caplog
 ):
+    caplog.set_level(logging.INFO, logger="gspice")
+    S = with_values(GEOMETRIC)
+    sd = np.sqrt(np.diagonal(S))
+    R = 0.5 * (S / np.outer(sd, sd) + (S / np.outer(sd, sd)).T)
+    np.fill_diagonal(R, 1.0)
+    r_vals, r_vecs = eigh(
+        R, subset_by_index=(LANCZOS_NPIX - LANCZOS_RANK, LANCZOS_NPIX - 1)
+    )
+    r_vals, r_vecs = r_vals[::-1], r_vecs[:, ::-1]
+    shrunk = r_vals - (LANCZOS_NPIX - float(np.sum(r_vals))) / (
+        LANCZOS_NPIX - LANCZOS_RANK
+    )
+    B = (sd[:, np.newaxis] * r_vecs) * np.sqrt(shrunk)
+    u_ref, s_ref, _ = np.linalg.svd(B, full_matrices=False)
+    d_ref = np.diagonal(S) * (1.0 - low_rank_variances(r_vecs, shrunk))
+
+    def unconverged(*args, **kwargs):
+        raise ArpackNoConvergence("no convergence", np.empty(0), np.empty((0, 0)))
+
+    monkeypatch.setattr(sparse.linalg, "eigsh", unconverged)
+    low = _model._low_rank(S, LANCZOS_RANK, "fit: the final covariance")
+    assert same(astuple(low), (u_ref, np.square(s_ref), d_ref))
+    message = (
+        "fit: the final covariance: eigsh did not find the 4 leading eigenpairs; eigh "
+        "computes them"
+    )
+    assert caplog.messages == [message]
+
+
+def test_leading_falls_back_to_eigh_at_a_multiple_eigenvalue(monkeypatch, caplog):
     # lambda_2 = lambda_3 inside the K leading ones: there ARPACK can restart from a
     # random vector of its own, so even exact Lanczos pairs, and lambda_K+1 below
     # lambda_K, go to eigh.
@@ -496,14 +540,12 @@ def test_a_low_rank_covariance_falls_back_to_eigh_at_a_multiple_eigenvalue(
     exact, V = eigenpairs(S, LANCZOS_RANK)
     results = iter([(exact[::-1], V[:, ::-1]), np.array([values[LANCZOS_RANK]])])
     monkeypatch.setattr(sparse.linalg, "eigsh", lambda *args, **kwargs: next(results))
-    _model._low_rank(S, LANCZOS_RANK, "fit")
+    _model._leading(S, LANCZOS_RANK, "fit")
     assert len(caplog.messages) == 1
 
 
 @pytest.mark.parametrize(("npix", "lanczos"), [(320, True), (319, False)])
-def test_a_low_rank_covariance_uses_lanczos_up_to_rank_npix_over_80(
-    npix, lanczos, monkeypatch
-):
+def test_leading_uses_lanczos_up_to_rank_npix_over_80(npix, lanczos, monkeypatch):
     calls = []
 
     def spy(*args, **kwargs):
@@ -511,9 +553,96 @@ def test_a_low_rank_covariance_uses_lanczos_up_to_rank_npix_over_80(
         return eigsh(*args, **kwargs)
 
     monkeypatch.setattr(sparse.linalg, "eigsh", spy)
-    _model._low_rank(with_values(GEOMETRIC[:npix]), 4, "fit")
+    _model._leading(with_values(GEOMETRIC[:npix]), 4, "fit")
     # The K leading eigenpairs, then the top eigenvalue of the deflated S.
     assert calls == ([4, 1] if lanczos else [])
+
+
+def test_low_rank_ppca_avoids_noise_double_counting():
+    # 1. Exact isotropic oracle: constant-row-norm rank-4 signal plus white noise is
+    # recovered to rounding, whereas unshrunk truncation double-counts the noise in
+    # the 4-dimensional subspace and errs off the diagonal.
+    npix, rank = 40, 4
+    p = np.arange(npix)
+    modes = np.column_stack(
+        [
+            np.sqrt(20.0 / npix) * np.cos(2 * np.pi * p / npix),
+            np.sqrt(20.0 / npix) * np.sin(2 * np.pi * p / npix),
+            np.sqrt(8.0 / npix) * np.cos(4 * np.pi * p / npix),
+            np.sqrt(8.0 / npix) * np.sin(4 * np.pi * p / npix),
+        ]
+    )
+    S_iso = modes @ modes.T + np.eye(npix)
+    low = _model._low_rank(S_iso, rank, "fit")
+    C_ppca = (low.vectors * low.values) @ low.vectors.T + np.diag(low.diag)
+    assert np.max(np.abs(C_ppca - S_iso)) <= 1e-12
+    vals_raw, vecs_raw = eigenpairs(S_iso, rank)
+    d_raw = np.diagonal(S_iso) - low_rank_variances(vecs_raw, vals_raw)
+    C_naive = (vecs_raw * vals_raw) @ vecs_raw.T + np.diag(d_raw)
+    assert np.max(np.abs(C_naive - S_iso)) > 1e-2
+
+    # 2. Heteroscedastic oracle: varying signal variances and noise variances across
+    # pixels, with overspecified rank K > rank_sig; PPCA lowers covariance error,
+    # conditional RMSE vs noiseless signal, and held-out chi2 / dof compared to naive
+    # unshrunk truncation.
+    npix_h, rank_sig, rank_fit, ntest = 80, 5, 15, 1000
+    rng = np.random.default_rng(12345)
+    B_h = (
+        rng.standard_normal((npix_h, rank_sig))
+        * np.linspace(0.3, 0.8, npix_h)[:, np.newaxis]
+    )
+    Sigma_sig = B_h @ B_h.T
+    noise_var = np.linspace(0.2, 0.8, npix_h)
+    S_het = 0.5 * (
+        (Sigma_sig + np.diag(noise_var)) + (Sigma_sig + np.diag(noise_var)).T
+    )
+    ppca = _model._low_rank(S_het, rank_fit, "fit")
+    C_het = (ppca.vectors * ppca.values) @ ppca.vectors.T + np.diag(ppca.diag)
+    vals_h, vecs_h = eigenpairs(S_het, rank_fit)
+    d_h = np.diagonal(S_het) - low_rank_variances(vecs_h, vals_h)
+    C_h_naive = (vecs_h * vals_h) @ vecs_h.T + np.diag(d_h)
+    assert np.linalg.norm(C_het - S_het) < 0.65 * np.linalg.norm(C_h_naive - S_het)
+
+    L_sig = rng.standard_normal((ntest, rank_sig))
+    truth = L_sig @ B_h.T
+    obs = truth + rng.standard_normal((ntest, npix_h)) * np.sqrt(noise_var)
+    # Unit-scaled spectra: ivar_i = 1 / noise_var_i gives a_s = mean(1 / noise_var)^{1/2}.
+    a_s = np.sqrt(np.mean(1.0 / noise_var))
+    ivar = np.broadcast_to(1.0 / noise_var, (ntest, npix_h)).copy()
+    gap = np.zeros(npix_h, dtype=bool)
+    gap[30:40] = True
+    mean0 = np.zeros((1, npix_h))
+    scale_sq = a_s**2
+    m_ppca = _model.Model(
+        mean0,
+        (
+            _model.LowRank(
+                ppca.vectors,
+                ppca.values * scale_sq,
+                ppca.diag * scale_sq,
+            ),
+        ),
+        (10_000,),
+    )
+    m_naive = _model.Model(
+        mean0,
+        (
+            _model.LowRank(
+                vecs_h,
+                vals_h * scale_sq,
+                d_h * scale_sq,
+            ),
+        ),
+        (10_000,),
+    )
+    r_ppca = infill(m_ppca, obs, ivar, replace=gap)
+    r_naive = infill(m_naive, obs, ivar, replace=gap)
+    rmse_ppca = np.sqrt(np.mean(np.square((r_ppca.flux - truth)[:, gap])))
+    rmse_naive = np.sqrt(np.mean(np.square((r_naive.flux - truth)[:, gap])))
+    assert rmse_ppca < 0.92 * rmse_naive
+    assert abs(float(np.mean(r_ppca.chi2 / 10)) - 1.0) < 0.25 * abs(
+        float(np.mean(r_naive.chi2 / 10)) - 1.0
+    )
 
 
 def test_snr_bins_puts_the_edges_at_quantiles_of_the_used_spectra_and_assigns_them():

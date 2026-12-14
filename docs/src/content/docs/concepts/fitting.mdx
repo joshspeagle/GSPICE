@@ -122,22 +122,30 @@ a low clipping ceiling, so it flags fewer outliers.
 
 A covariance of npix pixels cannot be estimated from fewer than npix + 1 spectra. A
 [low-rank model](/GSPICE/concepts/glossary/#term-low-rank-model) asks for less. With
-`rank=K`, the covariance is a [`gspice.LowRank`](/GSPICE/reference/api/#gspice.LowRank):
+`rank=K`, `fit` uses correlation-whitened probabilistic PCA so the low-rank factors do
+not double-count isotropic noise variance in the leading subspace. It scales $S$ to its
+correlation matrix $R = D_S^{-1/2} S D_S^{-1/2}$, takes the $K$ leading eigenpairs
+$(V_R, \lambda_R)$ of $R$, and shrinks their eigenvalues by the tail mean
+$\bar\lambda = (\mathrm{npix} - \sum_{\ell=1}^K \lambda_{R,\ell}) / (\mathrm{npix} - K)$.
+It matches the unit diagonal of $R$ with
+$d_R = 1 - \mathrm{diag}\bigl(V_R (\Lambda_R - \bar\lambda I) V_R^\mathsf{T}\bigr)$,
+rescales $B = D_S^{1/2} V_R (\Lambda_R - \bar\lambda I)^{1/2}$, and orthonormalizes
+$B$ by thin singular value decomposition ($B = V \mathrm{diag}(\sigma) W^\mathsf{T}$).
+The returned [`gspice.LowRank`](/GSPICE/reference/api/#gspice.LowRank) covariance is
 
 $$
 C = V \Lambda V^\mathsf{T} + D ,
 $$
 
-with $(V, \Lambda)$ the $K$ leading eigenvectors and eigenvalues of the sample
-covariance $S$, and the diagonal matrix $D$ with
-$D_{ii} = S_{ii} - (V \Lambda V^\mathsf{T})_{ii}$. So $C$ and $S$ have the same variance at
-every pixel, and the correlations between pixels come from the $K$ components alone. The
-clipping passes use the same rank.
+where $\Lambda = \mathrm{diag}(\sigma^2)$ and $D = \mathrm{diag}(d_R \, \mathrm{diag}(S))$.
+So $C$ and $S$ have the same variance at every pixel, $V$ keeps orthonormal columns, and
+only the $K$ components carry correlations between pixels. The clipping passes use the
+same rank.
 
-A low-rank model needs $N_s - 1 \ge K + 1$, a positive $K$-th eigenvalue and every
-$D_{ii} > 0$, but no good pixel at every pixel. It suits a training set with fewer
-spectra than pixels. [Other routes](/GSPICE/concepts/numerics/#other-routes) gives its
-precision matrix.
+A low-rank model needs $N_s - 1 \ge K + 1$, $\bar\lambda > 0$,
+$\lambda_{R,K} > \bar\lambda$, and every $D_{ii} > 0$, but no good pixel at every
+pixel. It suits a training set with fewer spectra than pixels.
+[Other routes](/GSPICE/concepts/numerics/#other-routes) gives its precision matrix.
 
 ## Noise-aware model
 
