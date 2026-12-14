@@ -34,7 +34,8 @@ DOCS = Path(__file__).parents[1]
 SRC = DOCS.parent / "src"
 TEMPLATES = DOCS / "reference"
 OUT = DOCS / "src" / "content" / "docs" / "reference"
-SITE = "https://joshspeagle.github.io/GSPICE/"
+SITE = "https://joshspeagle.com/GSPICE/"
+ALT_SITE = "https://joshspeagle.github.io/GSPICE/"
 INVENTORIES = (
     "https://docs.python.org/3/",
     "https://numpy.org/doc/stable/",
@@ -333,7 +334,11 @@ def public(package: griffe.Module) -> Counter[str]:
 def included(path: Path) -> list[str]:
     # The strict build rejects absolute links to the site, which a file such as
     # CHANGELOG.md needs on GitHub and PyPI.
-    text = path.read_text(encoding="utf-8").replace(f"]({SITE}", "](/GSPICE/")
+    text = (
+        path.read_text(encoding="utf-8")
+        .replace(f"]({SITE}", "](/GSPICE/")
+        .replace(f"]({ALT_SITE}", "](/GSPICE/")
+    )
     return text.splitlines()[1:]
 
 

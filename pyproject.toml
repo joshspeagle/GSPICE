@@ -19,7 +19,7 @@ authors = [
 ]
 
 [project.urls]
-Documentation = "https://joshspeagle.github.io/GSPICE/"
+Documentation = "https://joshspeagle.com/GSPICE/"
 Repository = "https://github.com/joshspeagle/GSPICE"
 Changelog = "https://github.com/joshspeagle/GSPICE/blob/main/CHANGELOG.md"
 

@@ -638,7 +638,7 @@ def test_a_bin_below_its_requirement_raises_naming_it():
     weights[order[[195, 102]]] = 0.0
     message = (
         rf"^fit: pass 1 of S/N bin 2 \(snr >= {edges[1]}\) needs at least 13 spectra "
-        r"for a mean-centred model of 12 pixels, got 10: of 12 spectra, maxbadpix "
+        r"for a mean-centered model of 12 pixels, got 10: of 12 spectra, maxbadpix "
         r"removed 1, weight 0 removed 1 and full masks removed 0$"
     )
     calls, progress = recorder()

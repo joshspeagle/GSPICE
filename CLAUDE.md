@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-GSPICE models spectra on a common wavelength grid as a multivariate Gaussian with an empirical covariance, and predicts any set of pixels from the others (Finkbeiner, Speagle & Karim, arXiv:2511.16754).
+GSPICE models spectra on a common wavelength grid as a multivariate Gaussian with an empirical covariance, and predicts any set of pixels from the others (Finkbeiner, Speagle, Karim & Saydjari, arXiv:2511.16754).
 
 ## Layout
 
@@ -11,17 +11,17 @@ GSPICE models spectra on a common wavelength grid as a multivariate Gaussian wit
 - `tools/`: `check_dist.py` checks the contents of the built wheel and sdist, and `smoke.py` is the smoke test of an installed wheel. CI runs both.
 - `benchmarks/run.py`: times benchmark cases of `docs/design.md` section 12 and prints the setup and the timings as JSON.
 - `pyproject.toml`: the build, the dependencies and the tool settings.
-- `AGENTS.md`: symlink to this file (`CLAUDE.md`), with `.agents/rules/CLAUDE.md` bridged via `bridge-repo`.
+- `AGENTS.md`: symlink to this file (`CLAUDE.md`).
 
 ## Commands
 
-Use the machine's shared environment at `~/.venvs/default` (`~/.venvs/default/bin/python`, `~/.local/bin/ruff`):
+Run commands in your active Python environment (`python`, `pytest`, `ruff`, `mypy`):
 
-- Set up: `uv pip install --python ~/.venvs/default/bin/python --no-build-isolation -e .`. `mypy` uses `scipy-stubs`, which requires Python 3.12 or later.
-- Test: `~/.venvs/default/bin/python -m pytest --cov=gspice`. It skips `slow` tests and fails if the tests cover less than 90% of the code outside `gspice.legacy`.
-- All tests, `slow` ones included: `~/.venvs/default/bin/python -m pytest -m ""`.
-- Docs, with the Node version of `docs/.nvmrc`: `npm --prefix docs ci && PATH="$HOME/.venvs/default/bin:$PATH" npm --prefix docs run build && (cd docs && node --test 'tests/*.test.mjs')`. The build fails on a broken link or anchor, an unknown citation key and an error of `docs/scripts/api.py`.
-- Lint, format and type check: `~/.local/bin/ruff check src tests benchmarks tools docs/scripts && ~/.local/bin/ruff format --check src tests benchmarks tools docs/scripts && ~/.venvs/default/bin/mypy && ~/.venvs/default/bin/mypy --python-version 3.12`.
+- Set up: `pip install --no-build-isolation -e .`. `mypy` uses `scipy-stubs`, which requires Python 3.12 or later.
+- Test: `python -m pytest --cov=gspice`. It skips `slow` tests and fails if the tests cover less than 90% of the code outside `gspice.legacy`.
+- All tests, `slow` ones included: `python -m pytest -m ""`.
+- Docs, with the Node version of `docs/.nvmrc`: `npm --prefix docs ci && npm --prefix docs run build && (cd docs && node --test 'tests/*.test.mjs')`. The build fails on a broken link or anchor, an unknown citation key and an error of `docs/scripts/api.py`.
+- Lint, format and type check: `ruff check src tests benchmarks tools docs/scripts && ruff format --check src tests benchmarks tools docs/scripts && mypy && mypy --python-version 3.12`.
 
 ## Plan
 
@@ -65,9 +65,9 @@ Use the machine's shared environment at `~/.venvs/default` (`~/.venvs/default/bi
 1. Make the first commit, push it, and open a draft that closes its issue.
 2. Record each decision under "Decisions". A decision is a choice that another competent developer could make differently and that affects behavior, the public API, a number, a tolerance, a dependency or the process.
 3. Adversarial review, only for a significant decision that departs from the plan (the design document, once it exists); normal implementation needs none. One independent subagent tries to refute each departure. It gets the diff, the decisions and the plan, not the session's reasoning. A refuted decision is changed, or the objection is answered in the record. A departure that is a behavior change gets three reviewers and stands if at least two uphold it; otherwise revise it and review it again, or drop it. A finding that only corrects wording or a number is fixed without another review; a decision that changes is reviewed again.
-4. Run `/code-simplify`, then `/code-review`; a pull request that changes only prose runs `/code-review` alone. Their effort follows the size of the diff, the lines added plus removed, as the table below states. A change to numerics or the public API takes the next size. Below the largest size, reviewers report findings without runs of deliberate bugs or timings. Fix each valid finding and answer the rest in the pull request. A departure from the plan that they add or change gets its own adversarial review.
+4. Run a simplification pass, then an adversarial code review; a pull request that changes only prose runs the review pass alone. Their effort follows the size of the diff, the lines added plus removed, as the table below states. A change to numerics or the public API takes the next size. Below the largest size, reviewers report findings without runs of deliberate bugs or timings. Fix each valid finding and answer the rest in the pull request. A departure from the plan that they add or change gets its own adversarial review.
 
-   | Size | `/code-simplify` | `/code-review` |
+   | Size | Simplification pass | Code review |
    |---|---|---|
    | Under 100 lines | one reviewer for all four angles | `low` |
    | 100 to 500 lines | two reviewers: reuse with simplification, efficiency with altitude | `medium` |
@@ -121,7 +121,7 @@ Use the machine's shared environment at `~/.venvs/default` (`~/.venvs/default/bi
 
 - State only measured figures, or figures computed from them with the computation shown.
 - A benchmark records the commit, machine, thread settings and library versions. Figures from different setups are not compared.
-- A change expected to affect speed reports a benchmark against `main` in its pull request, made with `OPENBLAS_NUM_THREADS=1 ~/.venvs/default/bin/python benchmarks/run.py > <file>.json`.
+- A change expected to affect speed reports a benchmark against `main` in its pull request, made with `OPENBLAS_NUM_THREADS=1 python benchmarks/run.py > <file>.json`.
 
 ## Agents
 
@@ -132,7 +132,7 @@ Use the machine's shared environment at `~/.venvs/default` (`~/.venvs/default/bi
 
 ## Writing
 
-Follow the Synergistic Prose Register (`<Dropbox>/.agents/memory/writing-and-voice.md` and `<Dropbox>/.agents/skills/co-writer/SKILL.md`) across `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/`, docstrings, comments, error messages, issue bodies and pull request descriptions:
+Follow the Synergistic Prose Register across `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/`, docstrings, comments, error messages, issue bodies and pull request descriptions:
 
 - **Explanatory register and pacing:** Spread conceptual load so each idea develops clearly, pairing concrete physical or statistical intuition with exact technical terminology. Define specialized terms in parentheses on first use. Use American English throughout prose, comments, and docstrings (`center`, `centered`, `neighbor`, `behavior`, `license`, `gray`).
 - **Precision and mechanism:** Use precise technical terms over colloquialisms. Name parts directly instead of announcing counts (`"the mean spectrum and the pixel covariance"`, not `"two parameters"`). Explain mechanisms with an explicit `"because"` clause.
