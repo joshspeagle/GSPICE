@@ -6,6 +6,10 @@
 
 - `README.md`, the home page and the Install page give `pip install pygspice` as the install command.
 
+### Behavior changes
+
+- `fit(..., rank=K)` (for scaled models, `noise=False`) now estimates the low-rank plus diagonal covariance by correlation-whitened probabilistic PCA: scaling the sample covariance `S` to its correlation matrix, shrinking the `K` leading eigenvalues by the mean of the `npix - K` tail eigenvalues, matching the diagonal, rescaling, and orthonormalizing via thin SVD. This removes double-counted noise variance inside the leading `K`-dimensional subspace while keeping `LowRank.vectors` orthonormal and `diag(C) = diag(S)`.
+
 ## 2.0.0 - 2026-10-29
 
 ### Added
