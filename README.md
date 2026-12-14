@@ -20,7 +20,7 @@ The figure shows one test spectrum of the example below. Pixels 80 to 109 are ma
 pip install pygspice
 ```
 
-[Install](https://joshspeagle.github.io/GSPICE/start/install/) gives the requirements and the other ways to install GSPICE.
+[Install](https://joshspeagle.com/GSPICE/start/install/) gives the requirements and the other ways to install GSPICE.
 
 ## Example
 
@@ -42,16 +42,16 @@ result = gspice.infill(model, test.flux, test.ivar, mask=mask)
 print(f"{result.replaced.sum()} pixels replaced")
 ```
 
-[Quickstart](https://joshspeagle.github.io/GSPICE/start/quickstart/) explains each step.
+[Quickstart](https://joshspeagle.com/GSPICE/start/quickstart/) explains each step.
 
 ## Documentation
 
-The documentation is at [joshspeagle.github.io/GSPICE](https://joshspeagle.github.io/GSPICE/). Start with [Quickstart](https://joshspeagle.github.io/GSPICE/start/quickstart/), [Install](https://joshspeagle.github.io/GSPICE/start/install/) and the first guide, [Fill known bad pixels](https://joshspeagle.github.io/GSPICE/guides/infill/). The [API reference](https://joshspeagle.github.io/GSPICE/reference/api/) documents every public name, and [`CHANGELOG.md`](https://github.com/joshspeagle/GSPICE/blob/main/CHANGELOG.md) lists the changes since the 2022 package.
+The documentation is at [joshspeagle.com/GSPICE](https://joshspeagle.com/GSPICE/). Start with [Quickstart](https://joshspeagle.com/GSPICE/start/quickstart/), [Install](https://joshspeagle.com/GSPICE/start/install/) and the first guide, [Fill known bad pixels](https://joshspeagle.com/GSPICE/guides/infill/). The [API reference](https://joshspeagle.com/GSPICE/reference/api/) documents every public name, and [`CHANGELOG.md`](https://github.com/joshspeagle/GSPICE/blob/main/CHANGELOG.md) lists the changes since the 2022 package.
 
 ## The 2022 package
 
-`gspice.legacy` keeps the 2022 functions, with their signatures and results (see [Legacy interface](https://joshspeagle.github.io/GSPICE/reference/legacy/)). The 2022 names at the top level of `gspice`, such as `gspice.gp_interp`, are deprecated. [Migrate from the 2022 package](https://joshspeagle.github.io/GSPICE/legacy/migrate/) gives their replacements and the units of their outputs, and `CHANGELOG.md` lists the behavior changes of `gspice.legacy`.
+`gspice.legacy` keeps the 2022 functions, with their signatures and results (see [Legacy interface](https://joshspeagle.com/GSPICE/reference/legacy/)). The 2022 names at the top level of `gspice`, such as `gspice.gp_interp`, are deprecated. [Migrate from the 2022 package](https://joshspeagle.com/GSPICE/legacy/migrate/) gives their replacements and the units of their outputs, and `CHANGELOG.md` lists the behavior changes of `gspice.legacy`.
 
 ## Citation
 
-The method is in Finkbeiner, Speagle & Karim, [arXiv:2511.16754](https://arxiv.org/abs/2511.16754). [Cite GSPICE](https://joshspeagle.github.io/GSPICE/reference/cite/) gives the BibTeX entry and the data to cite for the worked example. The IDL and Julia implementations, notebooks and notes of 2021 and 2022 are in the upstream repository [dfink/gspice](https://github.com/dfink/gspice/tree/1fbab9f).
+The method is in Finkbeiner, Speagle, Karim & Saydjari, [arXiv:2511.16754](https://arxiv.org/abs/2511.16754). The tagged v2.0.0 release is archived on Zenodo ([doi:10.5281/zenodo.23752070](https://doi.org/10.5281/zenodo.23752070)). [Cite GSPICE](https://joshspeagle.com/GSPICE/reference/cite/) gives the BibTeX entry and the data to cite for the worked example. The IDL and Julia implementations, notebooks and notes of 2021 and 2022 are in the upstream repository [dfink/gspice](https://github.com/dfink/gspice/tree/1fbab9f).

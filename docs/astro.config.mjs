@@ -54,7 +54,7 @@ const rehypePlugins = [
 ]
 
 export default defineConfig({
-  site: 'https://joshspeagle.github.io',
+  site: 'https://joshspeagle.com',
   base,
   trailingSlash: 'always',
   redirects,

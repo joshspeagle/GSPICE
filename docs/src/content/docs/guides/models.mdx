@@ -149,7 +149,7 @@ except ValueError as error:
 ```
 
 ```text output
-fit: pass 1 needs at least 101 spectra for a mean-centred model of 100 pixels, got 60: of 60 spectra, maxbadpix removed 0, weight 0 removed 0 and full masks removed 0
+fit: pass 1 needs at least 101 spectra for a mean-centered model of 100 pixels, got 60: of 60 spectra, maxbadpix removed 0, weight 0 removed 0 and full masks removed 0
 ```
 
 A [low-rank model](/GSPICE/concepts/glossary/#term-low-rank-model) describes the
@@ -178,13 +178,13 @@ A default model subtracts the mean of the training spectra. `center=c` subtracts
 constant $c$ in flux units instead, such as the continuum level 1 of normalized spectra:
 
 ```python
-centred, _ = gspice.fit(train.flux, train.ivar, center=1.0)
-error = rms_error(centred, test.flux, test.ivar, test.truth)
-print(f"constant centre: {error:.1f}")
+centered, _ = gspice.fit(train.flux, train.ivar, center=1.0)
+error = rms_error(centered, test.flux, test.ivar, test.truth)
+print(f"constant center: {error:.1f}")
 ```
 
 ```text output
-constant centre: 12.8
+constant center: 12.8
 ```
 
 The model then estimates no mean, and needs at least npix training spectra.

@@ -1129,7 +1129,7 @@ def _check(
     size = npix if rank is None else rank + 1
     needed = size + 1 if center is None else size
     if n_train < needed:
-        kind = "a mean-centred" if center is None else "a constant-centre"
+        kind = "a mean-centered" if center is None else "a constant-center"
         of = f"{npix} pixels" if rank is None else f"rank {rank}"
         raise ValueError(
             f"fit: {fitted} needs at least {needed} spectra for {kind} model of "

@@ -8,7 +8,7 @@ If you use GSPICE, cite the paper that describes the method [@finkbeiner2025gspi
 
 ```bibtex
 @article{finkbeiner2025gspice,
-  author  = {Finkbeiner, Douglas P. and Speagle, Joshua S. and Karim, Tanveer},
+  author  = {Finkbeiner, Douglas P. and Speagle, Joshua S. and Karim, Tanveer and Saydjari, Andrew K.},
   title   = {Data-Driven Stellar Spectral Modelling with {GSPICE}},
   journal = {arXiv e-prints},
   year    = {2025},
@@ -24,7 +24,7 @@ If you use GSPICE, cite the paper that describes the method [@finkbeiner2025gspi
 citation metadata of the software, including its authors, version, license and release
 date, and names the paper above as the preferred citation. On GitHub, "Cite this
 repository" in the sidebar of the repository gives the same metadata as APA and BibTeX.
-To cite the version that you used, give the value of `gspice.__version__`.
+To cite the version that you used, give the value of `gspice.__version__`. The tagged `v2.0.0` release is archived on Zenodo at [`doi:10.5281/zenodo.23752070`](https://doi.org/10.5281/zenodo.23752070).
 
 ## The worked example
 

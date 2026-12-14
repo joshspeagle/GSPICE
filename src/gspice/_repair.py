@@ -128,7 +128,7 @@ def repair(
         positive and at most ``nsigma_replace``.
     dilate : int, optional
         The number of pixels :math:`d` by which dil widens the flags of z on each side;
-        0 or more. Paper Fig. 8 uses 2.
+        0 or more; default 1 (matching Algorithm 5).
     blockwise : bool, optional
         If True, run the block pass of step 2.
     runlength : int or None, optional

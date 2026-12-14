@@ -543,7 +543,7 @@ def validated(
     if inflate and not model._derived:
         kind = "noise" if model.noise else "dense" if model._dense else "low-rank"
         raise ValueError(
-            f"inflate: expected a dense, mean-centred, unweighted model, for which f_s "
+            f"inflate: expected a dense, mean-centered, unweighted model, for which f_s "
             f"is derived, got a {kind} model with center {model.center} and weighted "
             f"{model.weighted}"
         )

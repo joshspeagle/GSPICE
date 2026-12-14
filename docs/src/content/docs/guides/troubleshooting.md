@@ -57,7 +57,7 @@ call `repair(..., blockwise=False)`.
 ### Too few training spectra
 
 ```text wrap
-ValueError: fit: pass 1 needs at least <n> spectra for a mean-centred model of <npix> pixels, got <N_s>: ...
+ValueError: fit: pass 1 needs at least <n> spectra for a mean-centered model of <npix> pixels, got <N_s>: ...
 ```
 
 Cause: a default model needs npix + 1 usable spectra. The message counts the spectra
